@@ -20,6 +20,8 @@ $string['uploadbutton'] = 'Video hochladen';
 
 $string['nochanneldetected'] = 'Es konnte kein persönlicher PeerTube-Kanal automatisch erkannt werden. Bitte richten Sie zunächst eine persönliche Repository-Instanz in Ihrem Nutzerprofil ein, oder geben Sie den Kanalnamen unten manuell ein.';
 
+$string['channelautocreated'] = 'Ihr persönlicher PeerTube-Kanal "{$a}" wurde automatisch eingerichtet. Sie können sofort mit dem Hochladen beginnen.';
+
 $string['notconfigured'] = 'Das PeerTube-Konto wurde von der Administration noch nicht eingerichtet. Bitte wenden Sie sich an Ihre Moodle-Administration.';
 
 $string['err_nochannel'] = 'Es wurde kein Kanal angegeben. Bitte geben Sie einen Kanalnamen ein oder richten Sie eine persönliche Repository-Instanz ein.';

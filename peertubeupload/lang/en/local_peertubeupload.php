@@ -20,6 +20,8 @@ $string['uploadbutton'] = 'Upload video';
 
 $string['nochanneldetected'] = 'No personal PeerTube channel could be detected automatically. Please set up a personal repository instance in your user profile first, or enter the channel name manually below.';
 
+$string['channelautocreated'] = 'Your personal PeerTube channel "{$a}" has been set up automatically. You can start uploading immediately.';
+
 $string['notconfigured'] = 'The PeerTube account has not been set up by your administrator yet. Please contact your Moodle administration.';
 
 $string['err_nochannel'] = 'No channel was specified. Please enter a channel name or set up a personal repository instance.';

@@ -108,6 +108,109 @@ class local_peertubeupload_api {
     }
 
     /**
+     * Check whether a channel with the given handle already exists on
+     * the PeerTube instance.
+     *
+     * @param string $channelhandle  e.g. 'gms-muster-mueller-maria'
+     * @param string $token
+     * @return bool
+     */
+    public function channel_exists(string $channelhandle, string $token): bool {
+        $data = $this->api_call('/api/v1/video-channels/' . rawurlencode($channelhandle),
+            'GET', [], $token);
+        return $data !== null && !empty($data->id);
+    }
+
+    /**
+     * Create a new video channel on the PeerTube instance under the
+     * shared moderator account.
+     *
+     * Uses native PHP cURL (not Moodle's curl wrapper) because the
+     * wrapper does not reliably pass a raw JSON string as the POST body -
+     * it may re-encode it or add unwanted headers.
+     *
+     * @param string $channelhandle  URL-safe channel name, e.g. 'gms-muster-mueller-maria'
+     * @param string $displayname    Human-readable name, e.g. 'Maria Mueller (GMS Muster)'
+     * @param string $token          Bearer token for the moderator account
+     * @return bool  true on success
+     */
+    public function create_channel(string $channelhandle, string $displayname, string $token): bool {
+        if (!$this->instanceurl) {
+            return false;
+        }
+
+        $body = json_encode([
+            'name'        => $channelhandle,
+            'displayName' => $displayname,
+        ]);
+
+        $ch = curl_init($this->instanceurl . '/api/v1/video-channels');
+        curl_setopt_array($ch, [
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_TIMEOUT        => 15,
+            CURLOPT_POST           => true,
+            CURLOPT_POSTFIELDS     => $body,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $token,
+                'Content-Type: application/json',
+                'Content-Length: ' . strlen($body),
+            ],
+        ]);
+
+        $response = curl_exec($ch);
+        $httpcode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlerror = curl_errno($ch);
+        curl_close($ch);
+
+        if ($curlerror) {
+            debugging('PeerTube upload: create_channel cURL error ' . $curlerror, DEBUG_DEVELOPER);
+            return false;
+        }
+
+        if ($httpcode < 200 || $httpcode >= 300) {
+            debugging('PeerTube upload: create_channel HTTP ' . $httpcode . ' – ' . $response,
+                DEBUG_DEVELOPER);
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Build a canonical PeerTube channel handle for a Moodle user,
+     * delegating to repository_peertubeoauth::build_channel_handle_for_user()
+     * to keep the naming logic in one place.
+     *
+     * @param stdClass $user  Moodle user object (needs firstname, lastname)
+     * @return string|null  null if school code is not configured
+     */
+    public function build_channel_handle(\stdClass $user): ?string {
+        $schoolcode = get_config('peertubeoauth', 'schoolcode');
+        if (!$schoolcode) {
+            return null;
+        }
+        // Load the repository plugin class if not already loaded.
+        global $CFG;
+        if (!class_exists('repository_peertubeoauth')) {
+            require_once($CFG->dirroot . '/repository/peertubeoauth/lib.php');
+        }
+        return repository_peertubeoauth::build_channel_handle_for_user($user, $schoolcode);
+    }
+
+    /**
+     * Build a human-readable channel display name.
+     * Format: {Firstname} {Lastname} ({Schoolcode})
+     *
+     * @param stdClass $user
+     * @return string
+     */
+    public function build_channel_displayname(\stdClass $user): string {
+        $schoolcode = get_config('peertubeoauth', 'schoolcode') ?: '';
+        $name = trim($user->firstname . ' ' . $user->lastname);
+        return $schoolcode ? $name . ' (' . strtoupper($schoolcode) . ')' : $name;
+    }
+
+    /**
      * Upload a video file to PeerTube using the "legacy" single-request
      * upload endpoint (simpler and sufficient for moderate file sizes;
      * the alternative "resumable" chunked protocol is not implemented

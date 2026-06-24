@@ -73,6 +73,54 @@ foreach ($repositoryinstances as $instancerow) {
     }
 }
 
+// AUTO-CHANNEL SETUP: if no channel is configured yet for this user,
+// try to create one automatically using the school code + user name.
+// This avoids the need for any manual admin intervention when a teacher
+// uses the upload page for the first time.
+$autocreated = false;
+if ($detectedchannel === '') {
+    $handle = $api->build_channel_handle($USER);
+    if ($handle) {
+        $token = $api->get_access_token();
+        if ($token) {
+            // Create the channel on PeerTube if it doesn't already exist.
+            if (!$api->channel_exists($handle, $token)) {
+                $displayname = $api->build_channel_displayname($USER);
+                $api->create_channel($handle, $displayname, $token);
+            }
+            // Channel now exists (either just created or already existed).
+            // Save it as a personal repository instance so the file picker
+            // also finds it automatically from now on.
+            if ($api->channel_exists($handle, $token)) {
+                // Find the repository type id for peertubeoauth.
+                $repotypeid = $DB->get_field('repository', 'id', ['type' => 'peertubeoauth']);
+                if ($repotypeid) {
+                    // Create the repository instance record.
+                    $instancerecord = new stdClass();
+                    $instancerecord->name         = fullname($USER);
+                    $instancerecord->typeid       = $repotypeid;
+                    $instancerecord->userid       = 0; // Moodle uses contextid, not userid
+                    $instancerecord->contextid    = $usercontext->id;
+                    $instancerecord->timecreated  = time();
+                    $instancerecord->timemodified = time();
+                    $instancerecord->readonly     = 0;
+                    $newinstanceid = $DB->insert_record('repository_instances', $instancerecord);
+
+                    // Save the channel name as the instance config value.
+                    $configrecord = new stdClass();
+                    $configrecord->instanceid = $newinstanceid;
+                    $configrecord->name       = 'channelname';
+                    $configrecord->value      = $handle;
+                    $DB->insert_record('repository_instance_config', $configrecord);
+
+                    $detectedchannel = $handle;
+                    $autocreated = true;
+                }
+            }
+        }
+    }
+}
+
 $form = new local_peertubeupload_form(null, ['channelname' => $detectedchannel]);
 
 if ($form->is_cancelled()) {
@@ -141,7 +189,11 @@ if ($data = $form->get_data()) {
 
 } else {
     echo html_writer::tag('p', get_string('intro', 'local_peertubeupload'));
-    if ($detectedchannel === '') {
+    if ($autocreated) {
+        echo $OUTPUT->notification(
+            get_string('channelautocreated', 'local_peertubeupload', $detectedchannel),
+            'notifysuccess');
+    } else if ($detectedchannel === '') {
         echo $OUTPUT->notification(get_string('nochanneldetected', 'local_peertubeupload'), 'notifymessage');
     }
     $form->display();
