@@ -20,6 +20,7 @@ $string['uploadbutton'] = 'Upload video';
 
 $string['nochanneldetected'] = 'No personal PeerTube channel could be detected automatically. Please set up a personal repository instance in your user profile first, or enter the channel name manually below.';
 
+$string['channelcreatedfromdb'] = 'The PeerTube channel "{$a}" did not exist yet and has been created automatically. You can start uploading immediately.';
 $string['channelautocreated'] = 'Your personal PeerTube channel "{$a}" has been set up automatically. You can start uploading immediately.';
 
 $string['notconfigured'] = 'The PeerTube account has not been set up by your administrator yet. Please contact your Moodle administration.';
@@ -29,7 +30,9 @@ $string['err_auth'] = 'Login to the PeerTube account failed. Please contact your
 $string['err_channelnotfound'] = 'The channel "{$a}" was not found on PeerTube. Please check the channel name.';
 $string['err_nofile'] = 'No video file was uploaded.';
 
-$string['uploadsuccess'] = 'The video was uploaded successfully. Address: {$a}';
+$string['uploadsuccess'] = 'The video was uploaded successfully.';
+$string['embedurl'] = 'Embed URL (for use in Moodle):';
+$string['watchonpeertube'] = 'Watch on PeerTube';
 $string['uploadfailed'] = 'The upload failed: {$a}';
 
 $string['peertubeupload:upload'] = 'Upload PeerTube videos';

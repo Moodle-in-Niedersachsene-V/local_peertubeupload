@@ -1,4 +1,16 @@
 <?php
+// This file is part of Moodle - http://moodle.org/
+//
+// Moodle is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// Moodle is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU General Public License for more details.
+
 require_once(__DIR__ . '/../../config.php');
 require_once($CFG->dirroot . '/local/peertubeupload/classes/api.php');
 require_once($CFG->dirroot . '/local/peertubeupload/classes/form/upload_form.php');
@@ -73,17 +85,26 @@ foreach ($repositoryinstances as $instancerow) {
     }
 }
 
-// AUTO-CHANNEL SETUP: if no channel is configured yet for this user,
-// try to create one automatically using the school code + user name.
-// This avoids the need for any manual admin intervention when a teacher
-// uses the upload page for the first time.
+// AUTO-CHANNEL SETUP: ensure the channel exists on PeerTube, regardless
+// of whether it was detected from an existing repository instance or needs
+// to be created fresh.
+//
+// Three cases are handled here:
+// (A) No channel in DB yet      → compute handle, create on PeerTube, save to DB
+// (B) Channel in DB, exists on PeerTube → nothing to do
+// (C) Channel in DB, missing on PeerTube → create it on PeerTube (e.g. manually
+//     entered name that was never actually created, or channel was deleted)
 $autocreated = false;
+$channelcreatedfromdb = false;
+
+$token = null; // Lazy-load: only fetch when needed below.
+
 if ($detectedchannel === '') {
+    // Case (A): No repository instance found – compute handle and set everything up.
     $handle = $api->build_channel_handle($USER);
     if ($handle) {
-        $token = $api->get_access_token();
+        $token = $token ?? $api->get_access_token();
         if ($token) {
-            // Create the channel on PeerTube if it doesn't already exist.
             if (!$api->channel_exists($handle, $token)) {
                 $displayname = $api->build_channel_displayname($USER);
                 $api->create_channel($handle, $displayname, $token);
@@ -92,10 +113,8 @@ if ($detectedchannel === '') {
             // Save it as a personal repository instance so the file picker
             // also finds it automatically from now on.
             if ($api->channel_exists($handle, $token)) {
-                // Find the repository type id for peertubeoauth.
                 $repotypeid = $DB->get_field('repository', 'id', ['type' => 'peertubeoauth']);
                 if ($repotypeid) {
-                    // Create the repository instance record.
                     $instancerecord = new stdClass();
                     $instancerecord->name         = fullname($USER);
                     $instancerecord->typeid       = $repotypeid;
@@ -106,7 +125,6 @@ if ($detectedchannel === '') {
                     $instancerecord->readonly     = 0;
                     $newinstanceid = $DB->insert_record('repository_instances', $instancerecord);
 
-                    // Save the channel name as the instance config value.
                     $configrecord = new stdClass();
                     $configrecord->instanceid = $newinstanceid;
                     $configrecord->name       = 'channelname';
@@ -117,6 +135,21 @@ if ($detectedchannel === '') {
                     $autocreated = true;
                 }
             }
+        }
+    }
+} else {
+    // Case (B)/(C): A channel name is already stored in the DB.
+    // Verify it actually exists on PeerTube and create it if not.
+    // This covers the situation where a teacher (or admin) manually entered
+    // a channel name in the repository instance form but the channel was
+    // never actually created on PeerTube.
+    $token = $token ?? $api->get_access_token();
+    if ($token && !$api->channel_exists($detectedchannel, $token)) {
+        $displayname = $api->build_channel_displayname($USER);
+        $api->create_channel($detectedchannel, $displayname, $token);
+        // Only flag as "created" if PeerTube confirms it now exists.
+        if ($api->channel_exists($detectedchannel, $token)) {
+            $channelcreatedfromdb = true;
         }
     }
 }
@@ -138,7 +171,8 @@ if ($data = $form->get_data()) {
         exit;
     }
 
-    $token = $api->get_access_token();
+    // Reuse already-fetched token if available.
+    $token = $token ?? $api->get_access_token();
     if (!$token) {
         echo $OUTPUT->notification(get_string('err_auth', 'local_peertubeupload'), 'notifyproblem');
         $form->display();
@@ -177,10 +211,42 @@ if ($data = $form->get_data()) {
     @unlink($tmppath);
 
     if ($result->success) {
-        $videourl = rtrim(get_config('peertubeoauth', 'instanceurl'), '/')
-            . '/videos/embed/' . ($result->video->uuid ?? $result->video->shortUUID ?? '');
-        echo $OUTPUT->notification(
-            get_string('uploadsuccess', 'local_peertubeupload', $videourl), 'notifysuccess');
+        $uuid      = $result->video->uuid ?? $result->video->shortUUID ?? '';
+        $baseurl   = rtrim(get_config('peertubeoauth', 'instanceurl'), '/');
+        $embedurl  = $baseurl . '/videos/embed/' . $uuid;
+        $watchurl  = $baseurl . '/videos/watch/' . $uuid;
+
+        echo $OUTPUT->notification(get_string('uploadsuccess', 'local_peertubeupload'), 'notifysuccess');
+
+        echo html_writer::tag('div',
+            html_writer::empty_tag('iframe', [
+                'title'           => s($data->title),
+                'width'           => '560',
+                'height'          => '315',
+                'src'             => $embedurl,
+                'frameborder'     => '0',
+                'allowfullscreen' => 'allowfullscreen',
+                'sandbox'         => 'allow-same-origin allow-scripts allow-popups allow-forms',
+            ]),
+            ['class' => 'local-peertubeupload-preview mb-3']
+        );
+
+        echo html_writer::tag('p', get_string('embedurl', 'local_peertubeupload'));
+        echo html_writer::tag('div',
+            html_writer::tag('input', '', [
+                'type'     => 'text',
+                'class'    => 'form-control',
+                'readonly' => 'readonly',
+                'value'    => $embedurl,
+                'onclick'  => 'this.select();',
+            ]),
+            ['class' => 'mb-2']
+        );
+        echo html_writer::tag('p',
+            html_writer::tag('a', get_string('watchonpeertube', 'local_peertubeupload'),
+                ['href' => $watchurl, 'target' => '_blank', 'class' => 'btn btn-secondary btn-sm']
+            )
+        );
     } else {
         echo $OUTPUT->notification(
             get_string('uploadfailed', 'local_peertubeupload', $result->error), 'notifyproblem');
@@ -192,6 +258,10 @@ if ($data = $form->get_data()) {
     if ($autocreated) {
         echo $OUTPUT->notification(
             get_string('channelautocreated', 'local_peertubeupload', $detectedchannel),
+            'notifysuccess');
+    } else if ($channelcreatedfromdb) {
+        echo $OUTPUT->notification(
+            get_string('channelcreatedfromdb', 'local_peertubeupload', $detectedchannel),
             'notifysuccess');
     } else if ($detectedchannel === '') {
         echo $OUTPUT->notification(get_string('nochanneldetected', 'local_peertubeupload'), 'notifymessage');
