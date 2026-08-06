@@ -41,7 +41,6 @@ require_once($CFG->dirroot . '/local/peertubeupload/classes/api.php');
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class local_peertubeupload_channel_manager {
-
     /** @var int Channel was already present in Moodle and on PeerTube. */
     const RESULT_EXISTING = 0;
 

@@ -23,8 +23,6 @@
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 
-defined('MOODLE_INTERNAL') || die();
-
 /**
  * Minimal PeerTube API client used to authenticate as the shared
  * moderator account and upload videos.
@@ -39,7 +37,6 @@ defined('MOODLE_INTERNAL') || die();
  * @license    https://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
 class local_peertubeupload_api {
-
     /** @var string|null PeerTube base URL without trailing slash. */
     private $instanceurl;
 
