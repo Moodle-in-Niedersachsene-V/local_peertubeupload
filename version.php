@@ -25,7 +25,7 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026071207;
+$plugin->version   = 2026071208;
 $plugin->requires  = 2025100600;
 $plugin->component = 'local_peertubeupload';
 $plugin->maturity  = MATURITY_STABLE;
