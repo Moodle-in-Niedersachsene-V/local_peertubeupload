@@ -1,0 +1,116 @@
+name: Moodle Plugin CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:14
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: moodle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 3
+
+      mariadb:
+        image: mariadb:10.6
+        env:
+          MYSQL_USER: moodle
+          MYSQL_PASSWORD: moodle
+          MYSQL_DATABASE: moodle
+          MYSQL_ROOT_PASSWORD: moodle
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 3
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - php: '8.3'
+            moodle-branch: MOODLE_501_STABLE
+            database: mariadb
+          - php: '8.4'
+            moodle-branch: MOODLE_502_STABLE
+            database: pgsql
+
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@v4
+        with:
+          path: plugin
+
+      - name: Set up PHP ${{ matrix.php }}
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mbstring, pgsql, mysqli, zip, gd
+          coverage: none
+
+      - name: Install moodle-plugin-ci
+        run: |
+          composer create-project -n --no-dev --prefer-dist \
+            moodlehq/moodle-plugin-ci ci ^4
+          echo "$(cd ci && pwd)/bin" >> $GITHUB_PATH
+
+      - name: Install Moodle
+        run: |
+          moodle-plugin-ci install \
+            --plugin ./plugin \
+            --db-host 127.0.0.1 \
+            --db-user ${{ matrix.database == 'pgsql' && 'postgres' || 'moodle' }} \
+            --db-pass ${{ matrix.database == 'pgsql' && 'postgres' || 'moodle' }} \
+            --db-name moodle \
+            --db-type ${{ matrix.database }} \
+            --moodle-branch ${{ matrix.moodle-branch }}
+        env:
+          DB: ${{ matrix.database }}
+
+      - name: PHP Lint
+        run: moodle-plugin-ci phplint
+
+      - name: PHP Copy/Paste Detector
+        run: moodle-plugin-ci phpcpd
+        continue-on-error: true
+
+      - name: PHP Mess Detector
+        run: moodle-plugin-ci phpmd
+        continue-on-error: true
+
+      - name: Moodle Code Checker
+        run: moodle-plugin-ci codechecker
+
+      - name: Moodle PHPDoc checker
+        run: moodle-plugin-ci phpdoc
+        continue-on-error: true
+
+      - name: Validate
+        run: moodle-plugin-ci validate
+
+      - name: Check upgrade savepoints
+        run: moodle-plugin-ci savepoints
+
+      - name: Mustache Lint
+        run: moodle-plugin-ci mustache
+        continue-on-error: true
+
+      - name: Grunt
+        run: moodle-plugin-ci grunt
+        continue-on-error: true
