@@ -155,8 +155,9 @@ class local_peertubeupload_api {
     /**
      * Create a new video channel under the shared moderator account.
      *
-     * Uses native PHP cURL instead of Moodle's curl wrapper because the
-     * wrapper does not reliably transmit a raw JSON POST body.
+     * Uses Moodle's curl wrapper so that proxy settings and SSRF
+     * protections apply. The JSON body is passed as a raw string to
+     * prevent it being re-encoded as multipart/form-data.
      *
      * @param string $channelhandle URL-safe channel name, e.g. 'moodle_531_mueller_maria'.
      * @param string $displayname   Human-readable name shown on PeerTube.
