@@ -243,15 +243,24 @@ class local_peertubeupload_api {
     /**
      * Build a human-readable PeerTube channel display name.
      *
-     * Format: "{Firstname} {Lastname} ({SCHOOLCODE})".
+     * Delegates to repository_peertubeoauth::build_channel_displayname_for_user()
+     * so that the naming logic lives in one place. The repository plugin
+     * decides whether the real name or a pseudonym such as
+     * "Lehrkraft 4711 (HUB)" is used, based on its own setting.
      *
-     * @param stdClass $user Moodle user object.
-     * @return string
+     * @param stdClass $user Moodle user object (needs firstname and lastname).
+     * @return string The display name shown for the channel on PeerTube.
      */
     public function build_channel_displayname(\stdClass $user): string {
+        global $CFG;
+
         $schoolcode = get_config('peertubeoauth', 'schoolcode') ?: '';
-        $name = trim($user->firstname . ' ' . $user->lastname);
-        return $schoolcode ? $name . ' (' . strtoupper($schoolcode) . ')' : $name;
+
+        if (!class_exists('repository_peertubeoauth')) {
+            require_once($CFG->dirroot . '/repository/peertubeoauth/lib.php');
+        }
+
+        return repository_peertubeoauth::build_channel_displayname_for_user($user, $schoolcode);
     }
 
     /**

@@ -25,8 +25,15 @@
 
 defined('MOODLE_INTERNAL') || die();
 
-$plugin->version   = 2026071210;
+$plugin->version   = 2026071211;
 $plugin->requires  = 2025100600;
 $plugin->component = 'local_peertubeupload';
 $plugin->maturity  = MATURITY_STABLE;
-$plugin->release   = '1.1.4';
+$plugin->release   = '1.2.0';
+
+// The channel handle and the channel display name are both produced by
+// repository_peertubeoauth. The version required here is the first one that
+// provides build_channel_displayname_for_user(), which this plugin calls.
+$plugin->dependencies = [
+    'repository_peertubeoauth' => 2026062809,
+];
